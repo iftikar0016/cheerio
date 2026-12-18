@@ -197,7 +197,7 @@ export function attr<T extends AnyNode>(
     | ((this: Element, i: number, attrib: string) => string | null),
 ): string | Cheerio<T> | undefined | Record<string, string> {
   // Set the value (with attr map support)
-  if (typeof name === 'object' || value !== undefined) {
+  if (typeof name === 'object' || arguments.length > 1) {
     if (typeof value === 'function') {
       if (typeof name !== 'string') {
         throw new TypeError('Bad combination of arguments.');
