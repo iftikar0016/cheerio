@@ -69,11 +69,6 @@ function getAttr(
     return !xmlMode && rboolean.test(name) ? name : elem.attribs[name];
   }
 
-  // Mimic the DOM and return text content as value for `option's`
-  if (elem.name === 'option' && name === 'value') {
-    return text(elem.children);
-  }
-
   // Mimic DOM with default value for radios/checkboxes
   if (
     elem.name === 'input' &&
@@ -247,7 +242,11 @@ function getProp(
       (el[name] as string | undefined)
     : !xmlMode && rboolean.test(name)
       ? getAttr(el, name, false) !== undefined
-      : getAttr(el, name, xmlMode);
+      : // Mimic the DOM and return text content as value for `option`s
+        (getAttr(el, name, xmlMode) ??
+        (el.name === 'option' && name === 'value'
+          ? text(el.children)
+          : undefined));
 }
 
 /**
@@ -825,18 +824,25 @@ export function val<T extends AnyNode>(
 
       const option = this._make(element).find('option:selected');
 
-      return this.attr('multiple')
-        ? option
-            .toArray()
-            .map((el) => getAttr(el, 'value', this.options.xmlMode) ?? '')
-        : option.attr('value');
+      const values = option
+        .toArray()
+        .map(
+          (el) =>
+            getAttr(el, 'value', this.options.xmlMode) ?? text(el.children),
+        );
+
+      return this.attr('multiple') ? values : values[0];
     }
     case 'button':
     case 'input':
     case 'option': {
-      return querying
-        ? this.attr('value')
-        : this.attr('value', value as string);
+      if (!querying) return this.attr('value', value as string);
+
+      // An option without a `value` attribute falls back to its text content
+      return (
+        this.attr('value') ??
+        (element.name === 'option' ? text(element.children) : undefined)
+      );
     }
   }
 
