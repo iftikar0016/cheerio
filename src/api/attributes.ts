@@ -21,6 +21,7 @@ const rbrace = /^{[\s\S]*}$|^\[[\s\S]*]$/;
 
 // Tags whose `href`/`src` is resolved against `baseURI`
 const hrefTags = new Set(['a', 'link']);
+const htmlNamespace = 'http://www.w3.org/1999/xhtml';
 const srcTags = new Set(['img', 'iframe', 'audio', 'video', 'source']);
 
 /**
@@ -445,7 +446,11 @@ export function prop<T extends AnyNode>(
       case 'tagName':
       case 'nodeName': {
         if (!isTag(el)) return;
-        return el.name.toUpperCase();
+        // Only HTML elements in an HTML document have their name upper-cased.
+        const isHtmlElement =
+          !this.options.xmlMode &&
+          (el.namespace ?? htmlNamespace) === htmlNamespace;
+        return isHtmlElement ? el.name.toUpperCase() : el.name;
       }
 
       case 'href':
