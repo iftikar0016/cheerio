@@ -385,7 +385,7 @@ export function closest<T extends AnyNode>(
     }
   });
 
-  return this._make(set);
+  return this._make(uniqueSort(set));
 }
 
 /**
