@@ -5,7 +5,7 @@
  */
 
 import { type AnyNode, type Element, isDocument, isTag } from 'domhandler';
-import { innerText, textContent } from 'domutils';
+import { findOne, innerText, textContent } from 'domutils';
 import type { Cheerio } from '../cheerio.js';
 import { text } from '../static.js';
 import { camelCase, cssCase, domEach } from '../utils.js';
@@ -19,9 +19,52 @@ const rboolean =
 // Matches strings that look like JSON objects or arrays
 const rbrace = /^{[\s\S]*}$|^\[[\s\S]*]$/;
 
-// Tags whose `href`/`src` is resolved against `baseURI`
-const hrefTags = new Set(['a', 'link']);
-const srcTags = new Set(['img', 'iframe', 'audio', 'video', 'source']);
+// Tags whose `href`/`src` is resolved against the document base URL
+const hrefTags = new Set(['a', 'area', 'base', 'link']);
+const srcTags = new Set([
+  'audio',
+  'embed',
+  'iframe',
+  'img',
+  'input',
+  'script',
+  'source',
+  'track',
+  'video',
+]);
+
+/**
+ * Gets the document base URL: the first `<base href>` in the document that
+ * resolves to a valid URL, falling back to `baseURI`. In XML mode, `<base>` is
+ * ignored.
+ *
+ * @param el - Any node within the document.
+ * @param baseURI - The fallback base URL (the `baseURI` option).
+ * @param xmlMode - Whether the document is parsed in XML mode.
+ * @returns The base URL to resolve relative URLs against.
+ */
+function getDocumentBaseURI(
+  el: AnyNode,
+  baseURI: string | URL,
+  xmlMode?: boolean,
+): string | URL {
+  if (xmlMode) return baseURI;
+
+  let root: AnyNode = el;
+  while (root.parent) root = root.parent;
+
+  const base = findOne(
+    (elem) => elem.name === 'base' && elem.attribs['href'] !== undefined,
+    [root],
+  );
+  if (!base) return baseURI;
+
+  try {
+    return new URL(base.attribs['href'], baseURI).href;
+  } catch {
+    return baseURI;
+  }
+}
 
 /**
  * Gets a node's attribute. For boolean attributes, it will return the value's
@@ -459,7 +502,15 @@ export function prop<T extends AnyNode>(
           prop !== undefined &&
           this.options.baseURI
         ) {
-          return new URL(prop, this.options.baseURI).href;
+          const base =
+            el.tagName === 'base'
+              ? this.options.baseURI
+              : getDocumentBaseURI(
+                  el,
+                  this.options.baseURI,
+                  this.options.xmlMode,
+                );
+          return new URL(prop, base).href;
         }
 
         return prop;
