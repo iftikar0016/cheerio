@@ -12,6 +12,9 @@ import { camelCase, cssCase, domEach } from '../utils.js';
 
 const rspace = /\s+/;
 const dataAttrPrefix = 'data-';
+// ASCII whitespace runs and leading/trailing runs, as collapsed by `option.text`
+const rasciiWhitespaceRun = /[\t\n\f\r ]+/g;
+const rasciiWhitespaceEdge = /^[\t\n\f\r ]+|[\t\n\f\r ]+$/g;
 
 // Attributes that are booleans
 const rboolean =
@@ -22,6 +25,19 @@ const rbrace = /^{[\s\S]*}$|^\[[\s\S]*]$/;
 // Tags whose `href`/`src` is resolved against `baseURI`
 const hrefTags = new Set(['a', 'link']);
 const srcTags = new Set(['img', 'iframe', 'audio', 'video', 'source']);
+
+/**
+ * Mimic `option.text`: strip and collapse ASCII whitespace of the text content.
+ *
+ * @private
+ * @param children - The option's child nodes.
+ * @returns The normalized text.
+ */
+function optionText(children: AnyNode[]): string {
+  return text(children)
+    .replace(rasciiWhitespaceRun, ' ')
+    .replace(rasciiWhitespaceEdge, '');
+}
 
 /**
  * Gets a node's attribute. For boolean attributes, it will return the value's
@@ -71,7 +87,7 @@ function getAttr(
 
   // Mimic the DOM and return text content as value for `option's`
   if (elem.name === 'option' && name === 'value') {
-    return text(elem.children);
+    return optionText(elem.children);
   }
 
   // Mimic DOM with default value for radios/checkboxes
@@ -814,7 +830,7 @@ export function val<T extends AnyNode>(
            * directly instead of building a selector, so values containing
            * characters such as `"` or `\` are matched literally.
            */
-          const optionValue = el.attribs['value'] ?? text(el.children);
+          const optionValue = el.attribs['value'] ?? optionText(el.children);
           if (values.includes(optionValue)) {
             el.attribs['selected'] = '';
           }
