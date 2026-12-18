@@ -26,6 +26,36 @@ import type { AcceptedFilters, FilterFunction } from '../types.js';
 import { domEach, isCheerio } from '../utils.js';
 
 const reContextSelector = /^\s*(?:[+~]|:scope\b)/;
+const reLeadingScope = /^\s*:scope\s*(>\s*)?/;
+const reCompoundEnd = /[\s>+~,]/;
+
+/**
+ * `:scope` matches nothing when the context is a document, because a child
+ * combinator cannot step up from a document node. For a document, rewrite the
+ * leading `:scope` so that it selects the top-level nodes (gh-4509).
+ *
+ * @private
+ * @param selector - Selector that may start with `:scope`.
+ * @returns The selector with the leading `:scope` rewritten.
+ */
+function rewriteDocumentScope(selector: string): string {
+  const match = reLeadingScope.exec(selector);
+  if (!match) return selector;
+
+  const rest = selector.slice(match[0].length);
+  if (rest.length === 0) return selector;
+  if (!match[1]) return rest;
+
+  // The first compound selector must match a top-level node.
+  let depth = 0;
+  let end = 0;
+  while (end < rest.length && (depth > 0 || !reCompoundEnd.test(rest[end]))) {
+    if (rest[end] === '[' || rest[end] === '(') depth++;
+    else if (rest[end] === ']' || rest[end] === ')') depth--;
+    end++;
+  }
+  return `${rest.slice(0, end)}:root${rest.slice(end)}`;
+}
 
 /**
  * Get the descendants of each element in the current set of matched elements,
@@ -83,6 +113,8 @@ export function _findBySelector<T extends AnyNode>(
   limit: number,
 ): Cheerio<Element> {
   const context = this.toArray();
+  const isDocumentContext = context.length > 0 && context.every(isDocument);
+  const query = isDocumentContext ? rewriteDocumentScope(selector) : selector;
 
   const elems = reContextSelector.test(selector)
     ? context
@@ -100,7 +132,7 @@ export function _findBySelector<T extends AnyNode>(
     quirksMode: this.options.quirksMode,
   };
 
-  return this._make(select.select(selector, elems, options, limit));
+  return this._make(select.select(query, elems, options, limit));
 }
 
 /**
