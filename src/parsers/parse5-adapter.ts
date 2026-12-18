@@ -3,6 +3,7 @@ import {
   type Document,
   isDocument,
   type ParentNode,
+  type ProcessingInstruction,
 } from 'domhandler';
 import { parse as parseDocument, parseFragment, serializeOuter } from 'parse5';
 import { adapter as htmlparser2Adapter } from 'parse5-htmlparser2-tree-adapter';
@@ -34,7 +35,46 @@ export function parseWithParse5(
     : parseFragment(context, content, options);
 }
 
-const renderOpts = { treeAdapter: htmlparser2Adapter };
+type DoctypeNode = ProcessingInstruction & {
+  'x-name'?: string;
+  'x-publicId'?: string;
+  'x-systemId'?: string;
+};
+
+const DOCTYPE_PATTERN =
+  /^!doctype\s+(\S+)(?:\s+public\s+"([^"]*)"(?:\s+"([^"]*)")?|\s+system\s+"([^"]*)")?\s*$/i;
+
+/**
+ * Reads the doctype fields of a directive. Nodes created by `parse5` carry
+ * them as `x-*` properties; nodes created by `htmlparser2` only have the raw
+ * `data`, which is parsed here.
+ *
+ * @param node - The doctype node to read.
+ * @returns The name, public identifier and system identifier.
+ */
+function readDoctype(node: DoctypeNode): {
+  name: string;
+  publicId: string;
+  systemId: string;
+} {
+  const match = DOCTYPE_PATTERN.exec(node.data ?? '');
+  return {
+    name: node['x-name'] ?? match?.[1] ?? '',
+    publicId: node['x-publicId'] ?? match?.[2] ?? '',
+    systemId: node['x-systemId'] ?? match?.[3] ?? match?.[4] ?? '',
+  };
+}
+
+const renderOpts = {
+  treeAdapter: {
+    ...htmlparser2Adapter,
+    getDocumentTypeNodeName: (node: DoctypeNode) => readDoctype(node).name,
+    getDocumentTypeNodePublicId: (node: DoctypeNode) =>
+      readDoctype(node).publicId,
+    getDocumentTypeNodeSystemId: (node: DoctypeNode) =>
+      readDoctype(node).systemId,
+  },
+};
 
 /**
  * Renders the given DOM tree with `parse5` and returns the result as a string.
