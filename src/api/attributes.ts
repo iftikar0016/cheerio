@@ -66,7 +66,14 @@ function getAttr(
 
   if (Object.hasOwn(elem.attribs, name)) {
     // Get the (decoded) attribute
-    return !xmlMode && rboolean.test(name) ? name : elem.attribs[name];
+    const value = elem.attribs[name];
+    // Boolean attributes report their name only in boolean form (empty or the
+    // name itself); other values such as `hidden="until-found"` are kept.
+    return !xmlMode &&
+      rboolean.test(name) &&
+      (value === '' || value.toLowerCase() === name.toLowerCase())
+      ? name
+      : value;
   }
 
   // Mimic the DOM and return text content as value for `option's`
