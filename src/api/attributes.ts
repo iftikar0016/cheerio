@@ -834,9 +834,26 @@ export function val<T extends AnyNode>(
     case 'button':
     case 'input':
     case 'option': {
-      return querying
-        ? this.attr('value')
-        : this.attr('value', value as string);
+      if (querying) return this.attr('value');
+      if (Array.isArray(value) && element.name === 'input') {
+        const type = (element.attribs['type'] ?? '').toLowerCase();
+        if (type === 'checkbox' || type === 'radio') {
+          // Check the checkable inputs whose value is in the array, uncheck the rest.
+          const values = value.map(String);
+          for (const el of this) {
+            if (!isTag(el) || el.name !== 'input') continue;
+            const elType = (el.attribs['type'] ?? '').toLowerCase();
+            if (elType !== 'checkbox' && elType !== 'radio') continue;
+            if (values.includes(el.attribs['value'] ?? 'on')) {
+              el.attribs['checked'] = '';
+            } else {
+              delete el.attribs['checked'];
+            }
+          }
+          return this;
+        }
+      }
+      return this.attr('value', value as string);
     }
   }
 
