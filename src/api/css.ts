@@ -213,8 +213,9 @@ function parse(styles: string): Record<string, string> {
 
   let key: string | undefined;
 
-  for (const str of styles.split(';')) {
-    const n = str.indexOf(':');
+  for (const str of splitTopLevel(styles, ';')) {
+    const parts = splitTopLevel(str, ':');
+    const n = parts.length > 1 ? parts[0].length : -1;
     // If there is no :, or if it is the first/last character, add to the previous item's value
     if (n < 1 || n === str.length - 1) {
       const trimmed = str.trimEnd();
@@ -228,4 +229,39 @@ function parse(styles: string): Record<string, string> {
   }
 
   return obj;
+}
+
+/**
+ * Split `str` on `sep`, ignoring separators inside quoted strings or parentheses.
+ *
+ * @private
+ * @category CSS
+ * @param str - String to split.
+ * @param sep - Single-character separator.
+ * @returns The top-level parts.
+ */
+function splitTopLevel(str: string, sep: string): string[] {
+  const parts: string[] = [];
+  let quote: string | undefined;
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < str.length; i++) {
+    const c = str[i];
+    if (c === '\\') {
+      i++;
+    } else if (quote) {
+      if (c === quote) quote = undefined;
+    } else if (c === '"' || c === "'") {
+      quote = c;
+    } else if (c === '(') {
+      depth++;
+    } else if (c === ')') {
+      if (depth > 0) depth--;
+    } else if (c === sep && depth === 0) {
+      parts.push(str.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(str.slice(start));
+  return parts;
 }
