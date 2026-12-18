@@ -73,10 +73,11 @@ export function css<T extends AnyNode>(
     // When `prop` is a "plain" object
     (typeof prop === 'object' && !Array.isArray(prop))
   ) {
+    const { xmlMode } = this.options;
     return domEach(this, (el, i) => {
       if (isTag(el)) {
         // `prop` can't be an array here anymore.
-        setCss(el, prop as string, val, i);
+        setCss(el, prop as string, val, i, xmlMode);
       }
     });
   }
@@ -96,6 +97,7 @@ export function css<T extends AnyNode>(
  * @param prop - Name of property.
  * @param value - Value to set property to.
  * @param idx - Optional index within the selection.
+ * @param xmlMode - Whether to drop the attribute once it is empty.
  */
 function setCss(
   el: Element,
@@ -105,6 +107,7 @@ function setCss(
     | ((this: Element, i: number, style: string) => string | void)
     | undefined,
   idx: number,
+  xmlMode?: boolean,
 ) {
   if (typeof prop === 'string') {
     const styles = parse(el.attribs['style']);
@@ -118,12 +121,15 @@ function setCss(
       styles[prop] = val;
     }
 
-    el.attribs['style'] = stringify(styles);
+    const style = stringify(styles);
+    // In XML mode, drop the attribute once no properties remain
+    if (xmlMode && !style) delete el.attribs['style'];
+    else el.attribs['style'] = style;
   } else if (typeof prop === 'object') {
     const keys = Object.keys(prop);
     for (let i = 0; i < keys.length; i++) {
       const k = keys[i];
-      setCss(el, k, prop[k], i);
+      setCss(el, k, prop[k], i, xmlMode);
     }
   }
 }
