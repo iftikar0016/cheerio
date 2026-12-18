@@ -1043,11 +1043,17 @@ export function removeClass<T extends AnyNode, R extends ArrayLike<T>>(
     | string
     | ((this: Element, i: number, className: string) => string | undefined),
 ): R {
+  const xmlMode = (this as unknown as { options?: { xmlMode?: boolean } })
+    .options?.xmlMode;
+
   // Handle if value is a function
   if (typeof name === 'function') {
     return domEach(this, (el, i) => {
       if (isTag(el)) {
-        removeClass.call([el], name.call(el, i, el.attribs['class'] || ''));
+        removeClass.call(
+          Object.assign([el], { options: { xmlMode } }),
+          name.call(el, i, el.attribs['class'] || ''),
+        );
       }
     });
   }
@@ -1061,7 +1067,8 @@ export function removeClass<T extends AnyNode, R extends ArrayLike<T>>(
 
     if (removeAll) {
       // Short circuit the remove all case as this is the nice one
-      el.attribs['class'] = '';
+      if (xmlMode) delete el.attribs['class'];
+      else el.attribs['class'] = '';
     } else {
       const elClasses = splitNames(el.attribs['class']);
       let changed = false;
@@ -1081,7 +1088,8 @@ export function removeClass<T extends AnyNode, R extends ArrayLike<T>>(
         }
       }
       if (changed) {
-        el.attribs['class'] = elClasses.join(' ');
+        if (xmlMode && elClasses.length === 0) delete el.attribs['class'];
+        else el.attribs['class'] = elClasses.join(' ');
       }
     }
   });
