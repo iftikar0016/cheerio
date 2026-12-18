@@ -204,7 +204,7 @@ function _matchUntil(
     const outerMatches = matches;
     matches =
       typeof selector === 'string'
-        ? (elem: Element) => select.is(elem, selector, this.options)
+        ? createSelectorMatcher(selector, this.options)
         : selector
           ? getFilterFn(selector)
           : null;
@@ -352,7 +352,7 @@ export function closest<T extends AnyNode>(
 
   const selectFn =
     typeof selector === 'string'
-      ? (elem: Element) => select.is(elem, selector, selectOpts)
+      ? createSelectorMatcher(selector, selectOpts)
       : getFilterFn(selector);
 
   /*
@@ -847,15 +847,13 @@ export function is<T>(
   selector?: AcceptedFilters<T>,
 ): boolean {
   const nodes = this.toArray();
-  return typeof selector === 'string'
-    ? select.some(
-        (nodes as unknown as AnyNode[]).filter(isTag),
-        selector,
-        this.options,
-      )
-    : selector
-      ? nodes.some(getFilterFn<T>(selector))
-      : false;
+  if (typeof selector === 'string') {
+    const matches = createSelectorMatcher(selector, this.options);
+    return (nodes as unknown as AnyNode[]).some(
+      (elem) => isTag(elem) && matches(elem),
+    );
+  }
+  return selector ? nodes.some(getFilterFn<T>(selector)) : false;
 }
 
 /**
@@ -936,11 +934,37 @@ export function has(
   selectorOrHaystack: string | Cheerio<Element> | Element,
 ): Cheerio<AnyNode | Element> {
   return this.filter(
-    typeof selectorOrHaystack === 'string'
-      ? // Using the `:has` selector here short-circuits searches.
-        `:has(${selectorOrHaystack})`
-      : (_, el) => this._make(el).find(selectorOrHaystack).length > 0,
+    (_, el) => this._make(el).find(selectorOrHaystack).length > 0,
   );
+}
+
+/**
+ * Creates a predicate that tests whether an element matches a selector.
+ *
+ * Positional pseudo-classes (`:first`, `:eq()`, `:even`, ...) are resolved
+ * against the whole tree containing the element, as jQuery does, rather than
+ * against the element on its own. Each tree is searched at most once per
+ * predicate.
+ *
+ * @param selector - Selector to match.
+ * @param options - Options used for selector matching.
+ * @returns A function that determines if an element matches the selector.
+ */
+function createSelectorMatcher(
+  selector: string,
+  options: select.Options,
+): (elem: AnyNode) => boolean {
+  const matchesByTree = new Map<AnyNode, Set<AnyNode>>();
+  return (elem) => {
+    let top: AnyNode = elem;
+    while (top.parent) top = top.parent;
+    let matched = matchesByTree.get(top);
+    if (!matched) {
+      matched = new Set<AnyNode>(select.select(selector, top, options));
+      matchesByTree.set(top, matched);
+    }
+    return matched.has(elem);
+  };
 }
 
 function _at<T>(self: Cheerio<T>, i: number): Cheerio<T> {
