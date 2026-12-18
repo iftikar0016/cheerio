@@ -28,6 +28,32 @@ import { domEach, isCheerio } from '../utils.js';
 const reContextSelector = /^\s*(?:[+~]|:scope\b)/;
 
 /**
+ * Collects the nodes that are inside a `<template>` element, below the given
+ * roots. The content of a template is kept as its child, but it is never
+ * rendered, so it must not be matched.
+ *
+ * @private
+ * @param roots - The nodes to search from.
+ * @returns The set of nodes inside template elements.
+ */
+function collectTemplateContent(roots: AnyNode[]): Set<AnyNode> {
+  const hidden = new Set<AnyNode>();
+  const stack: [AnyNode, boolean][] = roots.map((node) => [node, false]);
+
+  for (let entry = stack.pop(); entry; entry = stack.pop()) {
+    const [node, inside] = entry;
+    if (inside) hidden.add(node);
+
+    if (hasChildren(node)) {
+      const nested = inside || (isTag(node) && node.name === 'template');
+      for (const child of node.children) stack.push([child, nested]);
+    }
+  }
+
+  return hidden;
+}
+
+/**
  * Get the descendants of each element in the current set of matched elements,
  * filtered by a selector, jQuery object, or element.
  *
@@ -100,7 +126,12 @@ export function _findBySelector<T extends AnyNode>(
     quirksMode: this.options.quirksMode,
   };
 
-  return this._make(select.select(selector, elems, options, limit));
+  const hidden = collectTemplateContent(elems);
+  const found = select
+    .select(selector, elems, options)
+    .filter((elem) => !hidden.has(elem));
+
+  return this._make(found.slice(0, limit));
 }
 
 /**
